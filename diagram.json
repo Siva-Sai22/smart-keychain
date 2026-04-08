@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "author": "Anonymous maker",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "board-esp32-devkit-c-v4",
+      "id": "esp",
+      "top": 0,
+      "left": 0,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-mpu6050",
+      "id": "imu1",
+      "top": 80.62,
+      "left": -160.88,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-buzzer",
+      "id": "bz1",
+      "top": -103.2,
+      "left": -55.8,
+      "attrs": { "volume": "0.1" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn1",
+      "top": -13,
+      "left": -172.8,
+      "attrs": { "color": "green", "xray": "1" }
+    }
+  ],
+  "connections": [
+    ["esp:TX", "$serialMonitor:RX", "", []],
+    ["esp:RX", "$serialMonitor:TX", "", []],
+    ["imu1:VCC", "esp:3V3", "red", ["v-57.6", "h86.48"]],
+    ["esp:GND.1", "imu1:GND", "black", ["h-100.61", "v-67.2"]],
+    ["esp:21", "imu1:SDA", "green", ["h0"]],
+    ["imu1:SCL", "esp:22", "green", ["v0"]],
+    ["bz1:1", "esp:13", "green", ["v0"]],
+    ["bz1:2", "esp:GND.1", "green", ["v0"]],
+    ["btn1:1.l", "esp:12", "green", ["h0"]],
+    ["btn1:2.l", "esp:GND.1", "green", ["h0"]]
+  ],
+  "dependencies": {}
+}
