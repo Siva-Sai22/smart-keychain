@@ -14,12 +14,57 @@ const char *ssid = "Wokwi-GUEST";
 const char *password = "";
 
 // IMPORTANT: for Wokwi → local backend
-String serverUrl = "http://10.186.178.94:3000/data";
+String serverUrl = "http://172.22.14.180:3000/data";
 
 // ===== VARIABLES =====
 float prevLat = 17.3850;
 float prevLon = 78.4867;
 float prevSpeed = 0;
+
+struct RoutePoint {
+    float lat;
+    float lon;
+    float speed;
+    float accel;
+};
+
+// Predefined route: normal driving blocks with incident blocks in between.
+RoutePoint route[] = {
+    // Normal segment
+    {17.3850, 78.4867, 36.0, 1.1},
+    {17.3852, 78.4869, 40.0, 1.2},
+    {17.3854, 78.4871, 44.0, 1.1},
+    {17.3856, 78.4873, 48.0, 1.2},
+
+    // Overspeed segment (ramped to avoid sudden_change)
+    {17.3858, 78.4875, 60.0, 1.3},
+    {17.3860, 78.4877, 72.0, 1.4},
+    {17.3862, 78.4879, 84.0, 1.4},  // overspeed
+
+    // Gap after overspeed
+    {17.3864, 78.4881, 72.0, 1.3},
+    {17.3866, 78.4883, 62.0, 1.2},
+    {17.3868, 78.4885, 52.0, 1.2},
+
+    // Sudden speed change only
+    {17.3870, 78.4887, 46.0, 1.1},
+    {17.3872, 78.4889, 79.0, 1.2},  // sudden_change
+
+    // Gap after sudden_change
+    {17.3874, 78.4891, 68.0, 1.3},
+    {17.3876, 78.4893, 58.0, 1.2},
+    {17.3878, 78.4895, 50.0, 1.1},
+
+    // High acceleration only
+    {17.3880, 78.4897, 52.0, 2.9},  // high_accel
+
+    // Gap after high_accel
+    {17.3882, 78.4899, 49.0, 1.2},
+    {17.3884, 78.4901, 45.0, 1.1}
+};
+
+const int ROUTE_SIZE = sizeof(route) / sizeof(route[0]);
+int routeIndex = 0;
 
 // ===== SEND DATA =====
 void sendData(float lat, float lon, float speed, float accel, String event) {
@@ -58,27 +103,6 @@ void sendData(float lat, float lon, float speed, float accel, String event) {
     } else {
         Serial.println("❌ WiFi not connected");
     }
-}
-
-// ===== GPS SIMULATION =====
-void simulateGPS(float &lat, float &lon) {
-    lat += random(-5, 6) * 0.0001;
-    lon += random(-5, 6) * 0.0001;
-}
-
-// ===== SPEED CALC =====
-float calculateSpeed(float lat1, float lon1, float lat2, float lon2) {
-    float dlat = radians(lat2 - lat1);
-    float dlon = radians(lon2 - lon1);
-
-    float a = sin(dlat / 2) * sin(dlat / 2) +
-              cos(radians(lat1)) * cos(radians(lat2)) *
-                  sin(dlon / 2) * sin(dlon / 2);
-
-    float c = 2 * atan2(sqrt(a), sqrt(1 - a));
-    float d = 6371 * c;
-
-    return d * 3600; // km/h
 }
 
 // ===== ALERT =====
@@ -123,19 +147,11 @@ void loop() {
     if (!authenticated)
         return;
 
-    float lat = prevLat;
-    float lon = prevLon;
-
-    simulateGPS(lat, lon);
-
-    // ===== MPU6050 =====
-    int16_t ax, ay, az;
-    mpu.getAcceleration(&ax, &ay, &az);
-
-    float accel = sqrt(ax * ax + ay * ay + az * az) / 16384.0;
-
-    // ===== SPEED =====
-    float speed = calculateSpeed(prevLat, prevLon, lat, lon);
+    RoutePoint point = route[routeIndex];
+    float lat = point.lat;
+    float lon = point.lon;
+    float speed = point.speed;
+    float accel = point.accel;
 
     prevLat = lat;
     prevLon = lon;
@@ -153,28 +169,39 @@ void loop() {
     Serial.println("------------------");
 
     // ===== ALERTS + API =====
+    bool eventTriggered = false;
+
     if (speed > 80) {
         alert("Overspeed");
         sendData(lat, lon, speed, accel, "overspeed");
+        eventTriggered = true;
     }
 
     if (abs(speed - prevSpeed) > 30) {
         alert("Sudden Speed Change");
         sendData(lat, lon, speed, accel, "sudden_change");
+        eventTriggered = true;
     }
 
     if (accel > 2.5) {
         alert("High Acceleration");
         sendData(lat, lon, speed, accel, "high_accel");
+        eventTriggered = true;
     }
 
     // ===== SOS =====
     if (digitalRead(SOS_BUTTON) == LOW) {
         alert("SOS Pressed");
         sendData(lat, lon, speed, accel, "sos");
+        eventTriggered = true;
+    }
+
+    if (!eventTriggered) {
+        sendData(lat, lon, speed, accel, "normal");
     }
 
     prevSpeed = speed;
+    routeIndex = (routeIndex + 1) % ROUTE_SIZE;
 
     delay(5000);
 }
